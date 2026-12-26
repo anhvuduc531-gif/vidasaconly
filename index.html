@@ -994,7 +994,11 @@ const VDS_SUPABASE_URL = "https://snrzdlbvmdjvoizqxyyr.supabase.co";
 const VDS_SUPABASE_KEY = "sb_publishable_3u381P0mwQhNDwnISGJXQg_yejImFwY";
 const vdsSupabase = window.supabase.createClient(VDS_SUPABASE_URL, VDS_SUPABASE_KEY);
 let vdsAuthUser = null, vdsSaveTimer = null, vdsRemoteLoading = false;
-const vdsNormPhone = x => String(x||"").replace(/[^0-9]/g, "").replace(/^84/, "0");
+const vdsNormPhone = x => {
+  const s = String(x||"").replace(/[\s.\-()]/g, "");
+  const n = /^\+?84\d{9}$/.test(s) ? "0" + s.replace(/^\+?84/, "") : s;
+  return /^0\d{9}$/.test(n) ? n : "";
+};
 const vdsEmailKey = x => String(x||"").trim().toLowerCase();
 async function vdsLoadData(user) {
   vdsRemoteLoading = true;
@@ -1057,13 +1061,25 @@ function vdsShowAuth(mode, message="") {
         if(password!==$("#vds-confirm").value) throw new Error("Mật khẩu nhập lại chưa khớp.");
         result=await vdsSupabase.auth.signUp({email,password,options:{data:{name,phone},emailRedirectTo:new URL("./", window.location.href).href}});
         if(result.error) throw result.error;
-        if(!result.data.session){ err.textContent="Đăng ký đã gửi. Hãy mở email để xác nhận tài khoản, sau đó quay lại đăng nhập."; return; }
+        if(!result.data.session){
+  err.style.color = "var(--ac)";
+  err.textContent = "Đăng ký thành công. Hãy mở email để xác nhận tài khoản, sau đó quay lại đăng nhập.";
+  toast("Đã gửi email xác nhận tài khoản");
+  return;
+}
       } else {
         result=await vdsSupabase.auth.signInWithPassword({email,password});
         if(result.error) throw result.error;
       }
       await vdsActivate(result.data.user);
-    } catch(e) { err.textContent=/Database error/i.test(e.message||"")?"Số điện thoại này đã được dùng hoặc không hợp lệ.":(e.message||"Có lỗi xảy ra. Vui lòng thử lại."); }
+    } catch(e) {
+  console.error("SignUp/Login error:", e);
+  err.style.color = "";
+  const msg = e.message || "Có lỗi xảy ra. Vui lòng thử lại.";
+  err.textContent = /User already registered/i.test(msg)
+    ? "Email này đã được đăng ký, hãy chuyển sang Đăng nhập."
+    : msg;
+}
     finally { btn.disabled=false; btn.textContent=reg?"Đăng ký":"Đăng nhập"; }
   };
   $("#vds-submit").onclick=submit;
