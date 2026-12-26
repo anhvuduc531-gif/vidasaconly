@@ -642,9 +642,14 @@ const _fdB=rFd;rFd=()=>{_fdB();const f=S.funds.find(x=>x.id==FD);
  const card=$("#main>.card"),P=card.querySelector(".panel");card.querySelector(".fund-h .emo").outerHTML=fic(f.e)+" ";
  [...P.querySelectorAll(".mem")].forEach((m,i)=>m.lastChild.textContent=" "+f.m[i]+" · "+phTag(f,f.m[i])+" · "+short(f.log.filter(x=>x.w==f.m[i]).reduce((s,x)=>s+x.v,0)));
  const mini=(k,title,nodes)=>{const d=document.createElement("details"),s=document.createElement("summary");d.className="mini";d.dataset.k=k;d.open=FO.has(k);s.className="fold";s.textContent=title;d.append(s,...nodes);return d};
- const add=P.querySelector(".nm").parentNode,log=P.querySelector(":scope>.list"),kids=[...P.children],a=kids.findIndex(n=>n.textContent.startsWith("📅")||n.textContent.startsWith("Lịch")),b=kids.findIndex(n=>n.textContent.startsWith("🔐")||n.textContent.startsWith("Vai trò"));
- const sch=kids.slice(a+1,b),role=kids.slice(b,kids.indexOf(log));kids[a].remove();
- const hint=role.shift();const note=document.createElement("div");note.className="note";note.textContent="Chỉ chủ quỹ và thủ quỹ được đề xuất chi.";hint.remove();
+ const add=P.querySelector(".nm").parentNode,log=P.querySelector(":scope>.list"),kids=[...P.children];
+const a=kids.findIndex(n=>/Lịch|Recurring|定期/i.test(n.textContent));
+const b=kids.findIndex(n=>/Vai trò|Roles|役割/i.test(n.textContent));
+const sch=(a>=0&&b>a)?kids.slice(a+1,b):[];
+const role=(b>=0)?kids.slice(b,kids.indexOf(log)>=0?kids.indexOf(log):kids.length):[];
+if(a>=0)kids[a].remove();
+const hint=role.shift();const note=document.createElement("div");note.className="note";note.textContent="Chỉ chủ quỹ và thủ quỹ được đề xuất chi.";
+if(hint)hint.remove();
  add.querySelector(".btn").className="btn ghost";
  P.append(log,mini("add","Thêm thành viên",[add]),mini("sch","Lịch góp định kỳ",sch),mini("role","Vai trò",[note,...role]))};
 
@@ -1120,11 +1125,19 @@ $("#out").onclick=async()=>{await vdsSupabase.auth.signOut();vdsAuthUser=null;KE
 (()=>{const sb=vdsSupabase,copy=o=>JSON.parse(JSON.stringify(o));
 const sw=(o,a,b,top)=>Array.isArray(o)?o.map(x=>sw(x,a,b)):o&&typeof o=="object"?Object.fromEntries(Object.entries(o).map(([k,v])=>[k==a?b:k,top&&(k=="n"||k=="e")?v:sw(v,a,b)])):o===a?b:o;
 const st=o=>JSON.stringify(o,(k,v)=>v&&typeof v=="object"&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([x],[y])=>x<y?-1:x>y?1:0)):v);
-const canon=f=>{const c=copy(f);delete c.as;return sw(c,"Tôi",f.as,1)};
-const view=(d,id)=>{const as=Object.keys(d.uid||{}).find(n=>d.uid[n]==id);return{...sw(d,as,"Tôi",1),as}};
+const canon=f=>{const c=copy(f),as=c.as||me().name||"Chủ quỹ";delete c.as;return sw(c,"Tôi",as,1)};
+const view=(d,id)=>{const as=Object.keys(d.uid||{}).find(n=>d.uid[n]==id);return as?{...sw(d,as,"Tôi",1),as}:{...copy(d),as:""}};
 let known=new Map(),queue=Promise.resolve(),pending=0,bal=0;
-lookupUser=async p=>{const{data,error}=await sb.rpc("find_member",{p});if(error){toast("Không kết nối được máy chủ. Hãy chạy file setup2.sql trên Supabase");throw error}
- const u=data&&data[0];return u?{id:u.id,name:u.name,self:u.id==(vdsAuthUser||{}).id}:null};
+lookupUser=async p=>{
+  const{data,error}=await sb.rpc("find_member",{p});
+  if(error){
+    console.error("find_member error:", error);
+    toast("Không tìm được thành viên trên máy chủ (kiểm tra hàm find_member trên Supabase).");
+    return null;
+  }
+  const u=data&&data[0];
+  return u?{id:u.id,name:u.name,self:u.id==(vdsAuthUser||{}).id}:null;
+};
 async function pull(force){const id=vdsAuthUser&&vdsAuthUser.id;if(!id||(pending&&!force))return;
  const{data,error}=await sb.from("funds").select("*").order("id",{ascending:false});if(error||!vdsAuthUser||id!=vdsAuthUser.id)return;
  const prev=known,old=st([...known]);known=new Map(data.map(r=>[r.id,{ver:r.ver,json:st(r.data)}]));
